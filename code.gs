@@ -550,7 +550,15 @@ function createResponse(success, data, message) {
 }
 
 function safeExecute(fn) {
-  try { return fn(); } catch (err) { return createResponse(false, null, "Error: " + err.message); }
+  try { 
+    return fn(); 
+  } catch (err) { 
+    var msg = (err && err.message) ? err.message : String(err);
+    if (msg.indexOf("tidak memiliki izin") !== -1 || msg.indexOf("permission to access") !== -1) {
+      msg = "Izin akses ditolak Google: Pastikan Web App di-deploy dengan 'Jalankan sebagai: Saya (Execute as: Me)', otorisasi skrip disetujui, dan sheet Google tidak dalam status proteksi.";
+    }
+    return createResponse(false, null, "Error: " + msg); 
+  }
 }
 
 // === BOILERPLATE: SECURITY LOGGER & SANITIZATION ===
@@ -1183,17 +1191,26 @@ function saveSetoran(token, dataSetoran) {
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Data_Setoran");
     if (!sheet) return createResponse(false, null, "Sheet Data_Setoran tidak ditemukan.");
 
-    // Pastikan kolom mutaba'ah terbaru tersedia secara non-destruktif
-    const expectedHeaders = SHEET_CONFIG["Data_Setoran"];
-    const lastCol = Math.max(sheet.getLastColumn(), 1);
-    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
-    expectedHeaders.forEach(function(col) {
-      if (headers.indexOf(col) === -1) {
-        const nextCol = sheet.getLastColumn() + 1;
-        sheet.getRange(1, nextCol).setValue(col).setBackground("#9a2024").setFontColor("white").setFontWeight("bold");
-        headers.push(col);
-      }
-    });
+    const lock = LockService.getScriptLock();
+    try {
+      lock.waitLock(15000);
+    } catch (e) {
+      return createResponse(false, null, "Server sedang sibuk memproses penyimpanan setoran. Silakan coba sesaat lagi.");
+    }
+
+    try {
+      // Pastikan kolom mutaba'ah terbaru tersedia secara non-destruktif
+      const expectedHeaders = SHEET_CONFIG["Data_Setoran"];
+      const lastCol = Math.max(sheet.getLastColumn(), 1);
+      const rawHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+      const headers = rawHeaders.map(function(h) { return String(h || "").trim(); });
+      expectedHeaders.forEach(function(col) {
+        if (headers.indexOf(col) === -1) {
+          const nextCol = sheet.getLastColumn() + 1;
+          sheet.getRange(1, nextCol).setValue(col).setBackground("#9a2024").setFontColor("white").setFontWeight("bold");
+          headers.push(col);
+        }
+      });
 
     let juzVal = dataSetoran.juz || dataSetoran.Juz || "-";
     let surahVal = dataSetoran.surah || dataSetoran.Surah || dataSetoran.surat || dataSetoran.Surat || "-";
@@ -1315,6 +1332,9 @@ function saveSetoran(token, dataSetoran) {
     }
     SpreadsheetApp.flush();
     return createResponse(true, { idSetoran: idSetoran }, isUpdated ? "Catatan setoran berhasil diperbarui!" : "Setoran dan penilaian harian berhasil disimpan!");
+    } finally {
+      try { lock.releaseLock(); } catch(e) {}
+    }
   });
 }
 
@@ -1332,7 +1352,8 @@ function saveSetoranBatch(token, setoranList) {
 
     const expectedHeaders = SHEET_CONFIG["Data_Setoran"];
     const lastCol = Math.max(sheet.getLastColumn(), 1);
-    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+    const rawHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+    const headers = rawHeaders.map(function(h) { return String(h || "").trim(); });
     expectedHeaders.forEach(function(col) {
       if (headers.indexOf(col) === -1) {
         const nextCol = sheet.getLastColumn() + 1;

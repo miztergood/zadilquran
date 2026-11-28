@@ -10,7 +10,7 @@
  */
 
 // >>> TEMPELKAN URL APPS SCRIPT ANDA DI SINI <<<
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzd4Tacd4r0H3UM3HIztU66zqP-pNQmWnU5ediQz-a41WLsakQENvT4hhfJzXEb7kC4Ng/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxBvlDquBwyxB0tiS_P5As8AO4LxNb_Vk0NrLPh78eVviCmWACjeysc4pmh8r2Wr9Ke/exec';
 
 export default {
   async fetch(request, env, ctx) {
